@@ -4,44 +4,92 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - "**"
+      - armv7a-port
+    paths-ignore:
+      - '**.md'
+
+env:
+  VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
+  CCACHE_COMPILERCHECK: '%compiler% --version'
 
 jobs:
-  build-armv7a:
+  android-armv7a-build:
+    name: Android (armeabi-v7a)
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository and submodules
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check out submodules
+        run: git submodule update --init --recursive --depth 1 --jobs 8
+
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-bincache-android-armv7a-${{ hashFiles('vcpkg.json', 'CMakeLists.txt', 'cmake/**', '.ci/**', 'android/app/build.gradle', '.github/workflows/build-armv7a.yml') }}
+          restore-keys: |
+            vcpkg-bincache-android-armv7a-
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Set up Android SDK & NDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
         with:
-          ndk-version: "26.3.11579264"
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
+          add-job-summary: on-failure
+          cache-provider: basic
+          validate-wrappers: false
 
-      - name: Grant execute permission to gradlew
-        run: chmod +x ./gradlew
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
 
-      - name: Assemble debug APK (armeabi-v7a)
+      - name: Set up Android build environment
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          bash ./.ci/setup-android.sh
+
+      - uses: hendrikmuhs/ccache-action@v1.2.26
+        with:
+          max-size: 5G
+
+      - name: Decode Android keystore
         env:
-          ORG_GRADLE_PROJECT_ANDROID_ABI: armeabi-v7a
-        run: ./gradlew :android:app:assembleDebug --stacktrace -Pabi=armeabi-v7a
+          KEYSTORE_ENCODED: ${{ secrets.KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE_ENCODED" ]; then
+            echo "$KEYSTORE_ENCODED" | base64 --decode > /home/runner/keystore.jks
+          fi
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        if: always()
+      - name: Compute artifact paths
+        shell: bash
+        run: |
+          echo "GIT_SHORT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "ARTIFACT_NAME=vita3k-$(git rev-parse --short HEAD)-android-armeabi-v7a" >> "$GITHUB_ENV"
+          echo "ARTIFACT_DIR=artifacts/vita3k-$(git rev-parse --short HEAD)-android-armeabi-v7a" >> "$GITHUB_ENV"
+
+      - name: Build Android target (armeabi-v7a)
+        env:
+          SIGNING_STORE_PATH: /home/runner/keystore.jks
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          VCPKG_ROOT: /usr/local/share/vcpkg
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+        run: bash ./.ci/build-android.sh "${{ env.ARTIFACT_DIR }}"
+
+      - name: Print Android ccache statistics
+        run: ccache -s
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: vita3k-armv7a-debug-apk
-          path: "**/*.apk"
-          if-no-files-found: warn
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.ARTIFACT_DIR }}
