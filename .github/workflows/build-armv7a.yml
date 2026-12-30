@@ -10,6 +10,8 @@ on:
 
 env:
   VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
+  VCPKG_TARGET_TRIPLET: arm-android
+  ANDROID_ABI: armeabi-v7a
   CCACHE_COMPILERCHECK: '%compiler% --version'
 
 jobs:
