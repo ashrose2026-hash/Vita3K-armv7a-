@@ -10,7 +10,7 @@ on:
 
 env:
   VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
-  VCPKG_TARGET_TRIPLET: arm-android
+  VCPKG_TARGET_TRIPLET: arm-neon-android
   ANDROID_ABI: armeabi-v7a
   CCACHE_COMPILERCHECK: '%compiler% --version'
 
@@ -90,13 +90,13 @@ jobs:
       - name: Dump vcpkg failure logs
         if: failure()
         run: |
-          for f in /usr/local/share/vcpkg/buildtrees/detect_compiler/*arm-android*.log; do
+          for f in /usr/local/share/vcpkg/buildtrees/detect_compiler/*arm-*android*.log; do
             if [ -f "$f" ]; then
               echo "===== $f ====="
               cat "$f"
             fi
           done
-          for f in /usr/local/share/vcpkg/buildtrees/*/*arm-android*-err.log; do
+          for f in /usr/local/share/vcpkg/buildtrees/*/*arm-*android*-err.log; do
             if [ -f "$f" ]; then
               echo "===== $f ====="
               tail -n 100 "$f"
