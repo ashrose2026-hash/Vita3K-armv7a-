@@ -87,6 +87,24 @@ jobs:
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
         run: bash ./.ci/build-android.sh "${{ env.ARTIFACT_DIR }}"
 
+      - name: Dump vcpkg failure logs
+        if: failure()
+        run: |
+          for f in /usr/local/share/vcpkg/buildtrees/detect_compiler/*arm-android*.log; do
+            if [ -f "$f" ]; then
+              echo "===== $f ====="
+              cat "$f"
+            fi
+          done
+          for f in /usr/local/share/vcpkg/buildtrees/*/*arm-android*-err.log; do
+            if [ -f "$f" ]; then
+              echo "===== $f ====="
+              tail -n 100 "$f"
+            fi
+          done
+          echo "===== NDK ABIs ====="
+          ls -la "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/" | grep -E "arm|aarch64" | head -30 || true
+
       - name: Print Android ccache statistics
         run: ccache -s
 
