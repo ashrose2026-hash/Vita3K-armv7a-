@@ -35,6 +35,13 @@ void float_to_half(const float *src, uint16_t *dest, const int total) {
         dest_fp[i] = static_cast<__fp16>(src[i]);
     }
 }
+#elif !defined(__x86_64__) && !defined(_M_X64) && !defined(__i386__) && !defined(_M_IX86)
+#include <util/float_to_half.h>
+void float_to_half(const float *src, uint16_t *dest, const int total) {
+    for (int i = 0; i < total; i++) {
+        dest[i] = util::encode_flt16(src[i]);
+    }
+}
 #else
 #if defined(__GNUC__) || defined(__clang__)
 #define TARGET_F16C __attribute__((__target__("f16c")))

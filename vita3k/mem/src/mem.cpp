@@ -44,7 +44,13 @@ const char *guest_memory_pool_name = "Guest Memory";
 #include <unistd.h>
 #endif
 
+#if UINTPTR_MAX > UINT32_MAX
 constexpr size_t TOTAL_MEM_SIZE = GiB(4);
+#else
+// A 32-bit process cannot reserve a contiguous 4 GiB arena (and GiB(4) overflows 32-bit size_t to 0).
+// Reserve 1 GiB, which fits in 32-bit Android virtual address space while covering Vita RAM/VRAM.
+constexpr size_t TOTAL_MEM_SIZE = MiB(1024);
+#endif
 #ifdef NDEBUG
 constexpr bool PAGE_NAME_TRACKING = false;
 #else
@@ -86,7 +92,11 @@ bool init(MemState &state, const bool use_page_table) {
 
     state.invalid_access_logged.clear();
 
+#if UINTPTR_MAX > UINT32_MAX
     void *preferred_address = reinterpret_cast<void *>(1ULL << 34);
+#else
+    void *preferred_address = nullptr;
+#endif
 
 #ifdef _WIN32
     state.memory = Memory(static_cast<uint8_t *>(VirtualAlloc(preferred_address, TOTAL_MEM_SIZE, MEM_RESERVE, PAGE_NOACCESS)), delete_memory);
@@ -974,6 +984,11 @@ static void signal_handler(int sig, siginfo_t *info, void *uct) noexcept {
     const bool is_executing = (exception_class == 0b100000) || (exception_class == 0b100001);
     const bool is_data_abort = (exception_class == 0b100100) || (exception_class == 0b100101);
     const bool is_writing = is_data_abort && (esr & (1 << 6));
+#elif defined(__arm__)
+    // ARMv7-A Linux ucontext_t: bit 11 (0x800) of error_code is WnR (Write not Read), bit 4 (0x10) is not set for data abort.
+    const uint32_t err = static_cast<uint32_t>(context->uc_mcontext.error_code);
+    const bool is_executing = false;
+    const bool is_writing = (err & (1U << 11)) != 0;
 #else
 #ifdef __APPLE__
     const uint64_t err = context->uc_mcontext->__es.__err;

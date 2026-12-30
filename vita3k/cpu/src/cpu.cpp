@@ -16,7 +16,11 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <cpu/disasm/functions.h>
+#ifdef VITA3K_USE_DYNARMIC
 #include <cpu/impl/dynarmic_cpu.h>
+#else
+#include <cpu/impl/interpreter_cpu.h>
+#endif
 #include <cpu/state.h>
 #include <mem/ptr.h>
 #include <util/types.h>
@@ -32,7 +36,11 @@ CPUState::CPUState(MemState &mem, SceUID thread_id, std::size_t processor_id)
     , processor_id(processor_id) {}
 
 CPUStatePtr init_cpu(bool cpu_opt, SceUID thread_id, std::size_t processor_id, MemState &mem) {
+#ifdef VITA3K_USE_DYNARMIC
     CPUStatePtr cpu = std::make_unique<DynarmicCPU>(mem, thread_id, processor_id, cpu_opt);
+#else
+    CPUStatePtr cpu = std::make_unique<InterpreterCPU>(mem, thread_id, processor_id, cpu_opt);
+#endif
     if (!init(cpu->disasm))
         return nullptr;
     return cpu;
@@ -90,7 +98,8 @@ void CPUState::stack_free(size_t size) {
 
 std::string CPUState::disassemble(uint64_t at, bool thumb, uint16_t *insn_size) {
     const uint8_t *const code = Ptr<const uint8_t>(static_cast<Address>(at)).get(mem);
-    const size_t buffer_size = GiB(4) - at;
+    constexpr uint64_t GUEST_ADDR_SPACE_END = 1ULL << 32;
+    const size_t buffer_size = at < GUEST_ADDR_SPACE_END ? static_cast<size_t>(std::min<uint64_t>(GUEST_ADDR_SPACE_END - at, 64)) : 0;
     return ::disassemble(disasm, code, buffer_size, at, thumb, insn_size);
 }
 
