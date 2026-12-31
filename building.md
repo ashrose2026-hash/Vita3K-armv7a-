@@ -169,6 +169,7 @@ Note: The CMake preset `linux-ninja-clang` makes use of the LLD linker, which wi
   ```sh
   ./gradlew --stacktrace assembleReldebug
   ```
+  To build only the 32-bit ARM variant, run `bash ./gradlew --stacktrace :app:assembleReldebug -Pabi=armeabi-v7a` from the `android` directory.
 
 ## Note
 
